@@ -412,11 +412,13 @@ func (e *encoder) writeTiles(tl *encTiling) [][]byte {
 	var wg sync.WaitGroup
 	for range threads {
 		w := e.worker()
-		wg.Go(func() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
 			for i := range next {
 				out[i] = w.writeTile(tl.tile(i, e.bw, e.bh))
 			}
-		})
+		}()
 	}
 	wg.Wait()
 
