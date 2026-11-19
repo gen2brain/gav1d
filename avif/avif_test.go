@@ -2391,3 +2391,47 @@ func TestSequenceTimingWithoutReferenceDecoder(t *testing.T) {
 		}
 	}
 }
+
+func TestAutoCorrect(t *testing.T) {
+	data, err := os.ReadFile("testdata/bt709-full.avif")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	i := bytes.Index(data, []byte("colrnclx"))
+	if i < 0 || data[i+14] != 0x80 {
+		t.Fatal("bt709-full.avif has no full range nclx to patch")
+	}
+
+	patched := bytes.Clone(data)
+	patched[i+14] = 0
+
+	want, ci, err := DecodeColor(bytes.NewReader(data))
+	if err != nil || !ci.FullRange {
+		t.Fatalf("original: %v, full range %v", err, ci.FullRange)
+	}
+
+	limited, ci, err := DecodeColor(bytes.NewReader(patched))
+	if err != nil || ci.FullRange {
+		t.Fatalf("patched: %v, full range %v", err, ci.FullRange)
+	}
+	if bytes.Equal(limited.(*image.NRGBA).Pix, want.(*image.NRGBA).Pix) {
+		t.Fatal("a limited colr changed nothing")
+	}
+
+	got, ci, err := DecodeColor(bytes.NewReader(patched), Options{AutoCorrect: true})
+	if err != nil || !ci.FullRange {
+		t.Fatalf("patched with AutoCorrect: %v, full range %v", err, ci.FullRange)
+	}
+	if !bytes.Equal(got.(*image.NRGBA).Pix, want.(*image.NRGBA).Pix) {
+		t.Fatal("AutoCorrect did not restore the bitstream's range")
+	}
+
+	lim, err := os.ReadFile("testdata/bt709-limited.avif")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ci, err := DecodeColor(bytes.NewReader(lim), Options{AutoCorrect: true}); err != nil || ci.FullRange {
+		t.Fatalf("a limited bitstream under AutoCorrect: %v, full range %v", err, ci.FullRange)
+	}
+}

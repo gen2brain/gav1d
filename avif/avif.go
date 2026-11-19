@@ -106,6 +106,7 @@ type file struct {
 
 	frameSizeLimit int
 	maxFrames      int
+	autoCorrect    bool
 }
 
 func (f *file) frames() int {
@@ -587,6 +588,9 @@ type Options struct {
 	// MaxFrames bounds the frames DecodeAll decodes from a sequence. Zero
 	// means DefaultMaxFrames; a negative value removes the limit.
 	MaxFrames int
+	// AutoCorrect keeps the bitstream's full range over a colr box that says
+	// limited, as libheif's --auto-correct does; ColorInfo.FullRange reports it.
+	AutoCorrect bool
 	// ToYCbCr forces the image's native color space instead of NRGBA:
 	// *image.YCbCr, *image.NYCbCrA when there is alpha, or *image.Gray when
 	// the image is monochrome. Above 8 bits NRGBA64 is returned anyway.
@@ -609,6 +613,7 @@ func Decode(r io.Reader, opts ...Options) (image.Image, error) {
 
 	o := options(opts)
 	f.frameSizeLimit = o.FrameSizeLimit
+	f.autoCorrect = o.AutoCorrect
 
 	img, _, err := f.decodeStill(o)
 
@@ -629,6 +634,7 @@ func DecodeColor(r io.Reader, opts ...Options) (image.Image, ColorInfo, error) {
 
 	o := options(opts)
 	f.frameSizeLimit = o.FrameSizeLimit
+	f.autoCorrect = o.AutoCorrect
 
 	return f.decodeStill(o)
 }
@@ -645,6 +651,7 @@ func DecodeAll(r io.Reader, opts ...Options) (*AVIF, error) {
 	}
 	o := options(opts)
 	f.frameSizeLimit = o.FrameSizeLimit
+	f.autoCorrect = o.AutoCorrect
 	f.maxFrames = o.MaxFrames
 
 	if f.movie != nil {
@@ -684,6 +691,7 @@ func DecodeThumbnail(r io.Reader, opts ...Options) (image.Image, error) {
 
 	o := options(opts)
 	f.frameSizeLimit = o.FrameSizeLimit
+	f.autoCorrect = o.AutoCorrect
 
 	img, _, err := f.decodeImage(it, o)
 

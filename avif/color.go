@@ -83,7 +83,7 @@ func (f *file) colorInfo(it *item, pic *av1.Picture) ColorInfo {
 		ci.Primaries = p.colr.primaries
 		ci.Transfer = p.colr.transfer
 		ci.Matrix = p.colr.matrix
-		ci.FullRange = p.colr.fullRange
+		ci.FullRange = p.colr.fullRange || f.autoCorrect && pic.FullRange
 	}
 	ci.ICCP = p.colr.icc
 
