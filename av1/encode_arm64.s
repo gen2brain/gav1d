@@ -74,7 +74,9 @@
 	MOVD $3135, R4; \
 	VDUP R4, V17.S4; \
 	MOVD $7568, R4; \
-	VDUP R4, V18.S4
+	VDUP R4, V18.S4; \
+	MOVD $4096, R4; \
+	VDUP R4, V19.S4
 
 #define ADSTC \
 	MOVD $2642, R4; \
@@ -84,7 +86,9 @@
 	MOVD $4964, R4; \
 	VDUP R4, V18.S4; \
 	MOVD $7606, R4; \
-	VDUP R4, V15.S4
+	VDUP R4, V15.S4; \
+	MOVD $4096, R4; \
+	VDUP R4, V19.S4
 
 #define HAD4N(i0, i1, i2, i3, o0, o1, o2, o3) \
 	VADD i2.S4, i0.S4, V20.S4 \
@@ -411,9 +415,6 @@ TEXT ·fwdTxfm4x4NEON(SB), NOSPLIT, $0-40
 	VSHL $2, V2.S4, V2.S4
 	VSHL $2, V3.S4, V3.S4
 
-	MOVD $4096, R4
-	VDUP R4, V19.S4
-
 	MOVD colAdst+24(FP), R5
 	CBNZ R5, ncoladst
 	DCTC
@@ -450,8 +451,6 @@ nstore:
 // V12..V15 hold the rest.
 #define DCT8C \
 	DCTC; \
-	MOVD $4096, R4; \
-	VDUP R4, V19.S4; \
 	MOVD $1598, R4; \
 	VDUP R4, V12.S4; \
 	MOVD $6811, R4; \
