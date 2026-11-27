@@ -217,10 +217,10 @@ func recWarpAffine[P pixel, C coef](t *taskContext[P, C], dst8 []P, dst8Off int,
 				refOff = refStride*dy + dx
 			}
 			if dst16 != nil {
-				warpAffine8x8t(dst16[dst16Off+x:], dstride, ref, refOff,
+				f.dsp.warp8x8t(dst16[dst16Off+x:], dstride, ref, refOff,
 					refStride, &wmp.abcd, mx, my, f.bitdepthMax)
 			} else {
-				warpAffine8x8(dst8, dst8Off+x, dstride, ref, refOff, refStride,
+				f.dsp.warp8x8(dst8, dst8Off+x, dstride, ref, refOff, refStride,
 					&wmp.abcd, mx, my, f.bitdepthMax)
 			}
 		}

@@ -743,3 +743,77 @@ func TestAvgAsm(t *testing.T) {
 	testAvgAsm(t, newDsp[uint16](), newDspGo[uint16](), 1023, -32768, 32767)
 	testAvgAsm(t, newDsp[uint16](), newDspGo[uint16](), 4095, -32768, 32767)
 }
+
+func testWarpAsm[P pixel](t *testing.T, d, ref *dspContext[P], bitdepthMax int32) {
+	t.Helper()
+
+	base := mcPad*mcStride + mcPad
+	got := make([]P, mcRows*mcStride)
+	want := make([]P, mcRows*mcStride)
+	cases := 0
+
+	inRange := func(v0, step0, step1 int, n0, n1 int) bool {
+		for _, i := range []int{0, n0 - 1} {
+			for _, j := range []int{0, n1 - 1} {
+				k := 64 + ((v0 + i*step0 + j*step1 + 512) >> 10)
+				if k < 0 || k > 192 {
+					return false
+				}
+			}
+		}
+
+		return true
+	}
+
+	for iter := range 4 {
+		m := mcFill[P](0, iter, bitdepthMax)
+		if iter == 3 {
+			for i := range m.src {
+				m.src[i] = P(int32(i>>1&1^i/mcStride&1) * bitdepthMax)
+			}
+		}
+
+		for k := range 3000 {
+			r := func(kind, lim int) int {
+				return int(mcGen(iter*7919+k, kind, k))%(2*lim+1) - lim
+			}
+			abcd := [4]int16{int16(r(10, 1200)), int16(r(11, 1200)), int16(r(12, 1200)), int16(r(13, 1200))}
+			mx, my := r(14, 70000), r(15, 70000)
+			if k < 193 {
+				abcd = [4]int16{}
+				mx, my = (k-64)<<10, (192-k-64)<<10
+			}
+			if !inRange(mx, int(abcd[0]), int(abcd[1]), 8, 15) || !inRange(my, int(abcd[2]), int(abcd[3]), 8, 8) {
+				continue
+			}
+
+			copy(got, m.dst)
+			copy(want, m.dst)
+			d.warp8x8(got, base, mcStride, m.src, base, mcStride, &abcd, mx, my, bitdepthMax)
+			ref.warp8x8(want, base, mcStride, m.src, base, mcStride, &abcd, mx, my, bitdepthMax)
+
+			for i := range want {
+				if got[i] != want[i] {
+					t.Fatalf("abcd=%v mx=%d my=%d max=%d: [%d,%d] = %d, want %d", abcd, mx, my,
+						bitdepthMax, (i-base)/mcStride, (i-base)%mcStride, got[i], want[i])
+				}
+			}
+
+			var gotT, wantT [8 * 12]int16
+			d.warp8x8t(gotT[:], 12, m.src, base, mcStride, &abcd, mx, my, bitdepthMax)
+			ref.warp8x8t(wantT[:], 12, m.src, base, mcStride, &abcd, mx, my, bitdepthMax)
+			if gotT != wantT {
+				t.Fatalf("prep abcd=%v mx=%d my=%d max=%d: %v, want %v", abcd, mx, my, bitdepthMax, gotT, wantT)
+			}
+			cases++
+		}
+	}
+
+	t.Logf("%d cases", cases)
+}
+
+func TestWarpAsm(t *testing.T) {
+	testWarpAsm(t, newDsp[uint8](), newDspGo[uint8](), 255)
+	testWarpAsm(t, newDsp[uint16](), newDspGo[uint16](), 1023)
+	testWarpAsm(t, newDsp[uint16](), newDspGo[uint16](), 4095)
+}
