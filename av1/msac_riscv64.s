@@ -248,3 +248,89 @@ noupd:
 	RENORM
 	MOVW X8, ret+24(FP)
 	RET
+
+TEXT ·msacAdapt4Reg(SB), NOSPLIT, $48-0
+
+	MOVWU MSAC_RNG(X10), X8
+	MOV   MSAC_DIF(X10), X9
+	SRLI  $48, X9, X17
+
+	SRLI $8, X8, X20
+
+	ADD $1, X18, X21
+	VSETVLI X21, E16, M2, TA, MA, X22
+
+	VLE16V  (X19), V8
+	VSRLVI  $6, V8, V12
+	VWMULUVX X20, V12, V16
+	VNSRLWI $1, V16, V12
+
+	MOV  $msacMinProb<>(SB), X23
+	MOV  $15, X24
+	SUB  X18, X24, X24
+	SLLI $1, X24, X24
+	ADD  X24, X23, X23
+	VLE16V (X23), V14
+	VADDVV V14, V12, V12
+
+	MOV     $8, X25
+	ADD     X2, X25, X25
+	VSE16V  V12, (X25)
+
+	VMSLEUVX X17, V12, V0
+	VFIRSTM  V0, X26
+
+	SLLI  $1, X26, X6
+	ADD   X25, X6, X6
+	MOVHU (X6), X15
+	BNEZ  X26, notfirst
+	MOV   X8, X16
+	JMP   gotuv
+
+notfirst:
+	ADD   $-2, X6, X28
+	MOVHU (X28), X16
+
+gotuv:
+	SUB   X15, X16, X13
+	SLLI  $48, X15, X29
+	SUB   X29, X9, X9
+	MOV   X26, X8
+
+	MOVBU MSAC_UPD(X10), X20
+	BEQZ  X20, noupd
+
+	SLLI  $1, X18, X21
+	ADD   X19, X21, X21
+	MOVHU (X21), X30
+	SRLI  $4, X30, X20
+	ADD   $4, X20, X20
+	MOV   $3, X7
+	BLTU  X18, X7, rateok
+	ADD   $1, X20, X20
+
+rateok:
+	VSETVLI X18, E16, M2, TA, MA, X22
+
+	MOV        $32768, X23
+	VMVVX      X23, V14
+	MOV        $65535, X24
+	VMERGEVXM  X24, V14, V0, V14
+	VSUBVV     V8, V14, V14
+	VSRAVX     X20, V14, V14
+	VMVVI      $0, V16
+	VMERGEVIM  $-1, V16, V0, V16
+	VSUBVV     V16, V14, V14
+	VADDVV     V14, V8, V8
+	VSE16V     V8, (X19)
+
+	MOV  $32, X23
+	BGEU X30, X23, nocount
+	ADD  $1, X30, X30
+
+nocount:
+	MOVH X30, (X21)
+
+noupd:
+	RENORM
+	RET

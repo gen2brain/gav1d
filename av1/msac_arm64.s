@@ -256,3 +256,8 @@ TEXT ·msacSymbolAdapt8NEON(SB), NOSPLIT, $64-28
 	BL   msacRenorm<>(SB)
 	MOVW R8, ret+24(FP)
 	RET
+
+TEXT ·msacAdapt4Reg(SB), NOSPLIT, $64-0
+	SYMBODY(LDCDF4, STCDF4)
+	BL msacRenorm<>(SB)
+	RET

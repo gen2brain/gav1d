@@ -37,3 +37,5 @@ func (s *msacContext) symbolAdapt(cdf []uint16, nSymbols int) uint32 {
 func (s *msacContext) symbolAdapt4(cdf *[4]uint16, nSymbols int) uint32 {
 	return msacSymbolAdaptRVV(s, &cdf[0], nSymbols)
 }
+
+func msacAdapt4Reg()

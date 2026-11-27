@@ -417,7 +417,22 @@ func decodeCoefs[P pixel, C coef](t *taskContext[P, C], a []uint8, aOff int,
 		}
 		levels[level] = uint8(levelTok)
 
-		for i := eob - 1; i > 0; i-- {
+		i0 := eob - 1
+		if txClass == txClass2d && hasCoefAsm {
+			rc = coefs2DAsm(&ts.msac, cf, scan, loCtxOff, &t.scratch.levels, loCdf, hiCdf,
+				eob, stride, shift, mask, rc)
+			i0 = 0
+		} else if hasCoefAsm {
+			shA, shB := 0, shift
+			if txClass != txClassH {
+				shA, shB = shift2, 0
+			}
+			rc = coefs1DAsm(&ts.msac, cf, &t.scratch.levels, loCdf, hiCdf, (4<<slw)*(4<<slh),
+				eob, stride, shift, shA, shB, mask, rc)
+			i0 = 0
+		}
+
+		for i := i0; i > 0; i-- {
 			var rcI uint32
 			if txClass == txClass2d {
 				rcI = uint32(scan[i])
