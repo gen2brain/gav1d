@@ -235,9 +235,7 @@ rateok:; \
 	ADD  $1, R7, R7; \
 nocount:; \
 	MOVH R7, (R1)(R6); \
-noupd:; \
-	BL   msacRenorm<>(SB); \
-	MOVW R8, ret+24(FP)
+noupd:
 
 // func msacSymbolAdapt4NEON(s *msacContext, cdf *uint16, n int) uint32
 TEXT ·msacSymbolAdapt4NEON(SB), NOSPLIT, $64-28
