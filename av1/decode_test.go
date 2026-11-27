@@ -209,7 +209,14 @@ func streamMD5(t *testing.T, chunks [][]byte, tiles, frames int) string {
 
 	var out bytes.Buffer
 	d := Decoder{Threads: tiles, FrameThreads: frames}
-	emit := func(pic *Picture) { planeRows(pic, &out) }
+	n := 0
+	emit := func(pic *Picture) {
+		if pic.Seq != n {
+			t.Errorf("tiles=%d frames=%d: picture %d has Seq %d", tiles, frames, n, pic.Seq)
+		}
+		n++
+		planeRows(pic, &out)
+	}
 	if err := decodeStreaming(&d, chunks, emit); err != nil {
 		t.Fatalf("tiles=%d frames=%d: %v", tiles, frames, err)
 	}

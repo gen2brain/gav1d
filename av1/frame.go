@@ -24,6 +24,9 @@ type Picture struct {
 	MatrixCoeffs   int
 	FullRange      bool
 
+	// Seq numbers the Send call whose temporal unit showed the picture, from zero.
+	Seq int
+
 	mem *picMem
 }
 

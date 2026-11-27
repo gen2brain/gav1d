@@ -126,6 +126,11 @@ type refState struct {
 	codedW   int
 }
 
+type queuedFrame struct {
+	p   *pendingFrame
+	seq int
+}
+
 // pendingFrame is the output slot a frame is given when it is dispatched.
 type pendingFrame struct {
 	done chan struct{}
@@ -217,7 +222,8 @@ type Decoder struct {
 
 	tiles []tileGroup
 	cdf   [numRefFrames]*cdfPromise
-	queue []*pendingFrame
+	queue []queuedFrame
+	sent  int
 	out   []*Picture
 
 	tc sync.Pool
@@ -1652,7 +1658,7 @@ func (d *Decoder) showExistingFrame() error {
 			return errInvalid
 		}
 		ref.out.hold()
-		d.queue = append(d.queue, ref.out)
+		d.queue = append(d.queue, queuedFrame{ref.out, d.sent})
 	}
 
 	if ref.frameHdr.frameType != frameTypeKey {
@@ -1758,7 +1764,7 @@ func (d *Decoder) submitFrame() error {
 
 	if hdr.showFrame != 0 {
 		p.hold()
-		d.queue = append(d.queue, p)
+		d.queue = append(d.queue, queuedFrame{p, d.sent})
 	}
 
 	for i := range numRefFrames {
@@ -1815,6 +1821,8 @@ func (d *Decoder) dispatch(fd frameDecoder, p *pendingFrame, in, out *cdfPromise
 // Send decodes a temporal unit. The pictures it produces are queued for
 // Receive, in output order.
 func (d *Decoder) Send(data []byte) error {
+	defer func() { d.sent++ }()
+
 	for len(data) > 0 {
 		n, err := d.parseOBU(data)
 		if err != nil {
@@ -1836,23 +1844,24 @@ func (d *Decoder) Receive() (*Picture, error) {
 		return nil, nil
 	}
 
-	p := d.queue[0]
+	q := d.queue[0]
 	d.queue = d.queue[1:]
-	pic, err := p.wait()
+	pic, err := q.p.wait()
 	var out *Picture
 	if pic != nil {
 		c := *pic
+		c.Seq = q.seq
 		c.mem.acquire()
 		out = &c
 	}
-	p.drop()
+	q.p.drop()
 
 	return out, err
 }
 
 func (d *Decoder) dropQueue() {
-	for _, p := range d.queue {
-		p.drop()
+	for _, q := range d.queue {
+		q.p.drop()
 	}
 	d.queue = nil
 }
