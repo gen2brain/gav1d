@@ -221,6 +221,7 @@ func setupFrame[P pixel, C coef](d *Decoder, tiles []tileGroup, p *pendingFrame)
 	if f.tileData, err = splitTiles(frameHdr, tiles, nTs); err != nil {
 		return nil, err
 	}
+	b.tileData = copyTiles(b.tileData, f.tileData)
 
 	b.a = reuse(b.a, f.sb128w*int(frameHdr.tiling.rows))
 	f.a = b.a
@@ -503,6 +504,7 @@ type frameBufs[P pixel] struct {
 	lrMask      []av1Restoration
 	lrLineBuf   []P
 	cdefLineBuf []P
+	tileData    []byte
 }
 
 // reuse returns n zeroed elements, keeping the backing array when it is
@@ -979,6 +981,24 @@ func splitTiles(hdr *frameHeader, tiles []tileGroup, nTs int) ([][]byte, error) 
 	}
 
 	return out, nil
+}
+
+func copyTiles(buf []byte, tiles [][]byte) []byte {
+	n := 0
+	for _, t := range tiles {
+		n += len(t)
+	}
+	if cap(buf) < n {
+		buf = make([]byte, 0, n)
+	}
+	buf = buf[:0]
+	for i, t := range tiles {
+		start := len(buf)
+		buf = append(buf, t...)
+		tiles[i] = buf[start:len(buf):len(buf)]
+	}
+
+	return buf
 }
 
 // refSizeValid is the spec's reference scaling window: a reference may be at

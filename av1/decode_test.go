@@ -751,8 +751,14 @@ func section5Chunks(data []byte) [][]byte {
 func decodeStreaming(d *Decoder, chunks [][]byte, emit func(*Picture)) error {
 	depth := max(d.FrameThreads, 1)
 
+	var buf []byte
 	for i, chunk := range chunks {
-		if err := d.Send(chunk); err != nil {
+		buf = append(buf[:0], chunk...)
+		err := d.Send(buf)
+		for j := range buf {
+			buf[j] = 0xa5
+		}
+		if err != nil {
 			return err
 		}
 		if i < depth {
