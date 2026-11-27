@@ -21,6 +21,7 @@ func dspInit[P pixel](d *dspContext[P]) {
 		d16.prep8tap = prep8tap16RVV
 		d16.putBilin = putBilin16RVV
 		d16.prepBilin = prepBilin16RVV
+		d16.avg = mcAvg16Asm
 		d16.fgApplyRow = fgApplyRow16RVVRow
 		d16.fguvApplyRow = fguvApplyRow16RVVRow
 		d16.cdefCopy = cdefCopy16RVVRows
@@ -46,6 +47,7 @@ func dspInit[P pixel](d *dspContext[P]) {
 		d8.prep8tap = prep8tap8RVV
 		d8.putBilin = putBilin8RVV
 		d8.prepBilin = prepBilin8RVV
+		d8.avg = mcAvg8Asm
 		d8.itxAdd = itxAdd8Vec
 		d8.itxDC = itxDC8Vec
 		d8.cdefDir = cdefFindDir8RVV

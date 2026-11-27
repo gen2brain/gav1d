@@ -34,6 +34,8 @@ type dspContext[P pixel] struct {
 	prepBilin func(mid []int16, tmp []int16, src []P, srcOff, srcStride,
 		w, h, mx, my int, bitdepthMax int32)
 
+	avg func(dst []P, dstOff, dstStride int, tmp1, tmp2 []int16, w, h int, bitdepthMax int32)
+
 	itxClip func(tmp []int32, rnd int32, shift int, lo, hi int32)
 	itxAdd  func(dst []P, dstOff, stride int, tmp []int32, w, h, ts int, bitdepthMax int32)
 	itxDC   func(dst []P, dstOff, stride int, dc int32, w, h int, bitdepthMax int32)
@@ -67,6 +69,7 @@ func newDspGo[P pixel]() *dspContext[P] {
 		prep8tap:     prep8tap[P],
 		putBilin:     putBilin[P],
 		prepBilin:    prepBilin[P],
+		avg:          mcAvg[P],
 		itxClip:      itxClipGo,
 		itxAdd:       itxAddGo[P],
 		itxDC:        itxDCGo[P],

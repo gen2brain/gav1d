@@ -696,3 +696,50 @@ func TestBilinAsm(t *testing.T) {
 
 	t.Logf("%d cases", cases)
 }
+
+func testAvgAsm[P pixel](t *testing.T, d, ref *dspContext[P], bitdepthMax int32, lo, hi int) {
+	t.Helper()
+
+	base := mcPad*mcStride + mcPad
+	t1 := make([]int16, 128*128)
+	t2 := make([]int16, 128*128)
+	got := make([]P, mcRows*mcStride)
+	want := make([]P, mcRows*mcStride)
+	cases := 0
+
+	for iter := range 3 {
+		for i := range t1 {
+			t1[i] = int16(lo + int(mcGen(iter, 2, i))%(hi-lo+1))
+			t2[i] = int16(lo + int(mcGen(iter, 3, i))%(hi-lo+1))
+			if iter == 2 {
+				t1[i], t2[i] = int16([]int{lo, hi}[i&1]), int16([]int{lo, hi}[i>>1&1])
+			}
+		}
+		for i := range got {
+			got[i] = P(mcGen(iter, 1, i) & uint16(bitdepthMax))
+		}
+		copy(want, got)
+
+		for _, w := range []int{2, 4, 8, 16, 32, 64, 128} {
+			for _, h := range []int{2, 4, 8, 16, 32, 64, 128} {
+				d.avg(got, base, mcStride, t1, t2, w, h, bitdepthMax)
+				ref.avg(want, base, mcStride, t1, t2, w, h, bitdepthMax)
+				for i := range want {
+					if got[i] != want[i] {
+						t.Fatalf("%dx%d max=%d: [%d,%d] = %d, want %d", w, h, bitdepthMax,
+							(i-base)/mcStride, (i-base)%mcStride, got[i], want[i])
+					}
+				}
+				cases++
+			}
+		}
+	}
+
+	t.Logf("%d cases", cases)
+}
+
+func TestAvgAsm(t *testing.T) {
+	testAvgAsm(t, newDsp[uint8](), newDspGo[uint8](), 255, -8192, 8191)
+	testAvgAsm(t, newDsp[uint16](), newDspGo[uint16](), 1023, -32768, 32767)
+	testAvgAsm(t, newDsp[uint16](), newDspGo[uint16](), 4095, -32768, 32767)
+}

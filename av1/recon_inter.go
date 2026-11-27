@@ -438,7 +438,7 @@ func reconBInter[P pixel, C coef](t *taskContext[P, C], bs int, b *av1Block) err
 		sign := int(b.maskSign)
 		switch b.compType {
 		case compInterAvg:
-			mcAvg(f.cur[0], dstOff, f.stride[0], tmp[0][:], tmp[1][:],
+			f.dsp.avg(f.cur[0], dstOff, f.stride[0], tmp[0][:], tmp[1][:],
 				bw4*4, bh4*4, f.bitdepthMax)
 		case compInterWeightedAvg:
 			jntWeight = int(f.jntWeights[b.ref[0]][b.ref[1]])
@@ -479,7 +479,7 @@ func reconBInter[P pixel, C coef](t *taskContext[P, C], bs int, b *av1Block) err
 				}
 				switch b.compType {
 				case compInterAvg:
-					mcAvg(f.cur[1+pl], uvdstoff, f.stride[1], tmp[0][:],
+					f.dsp.avg(f.cur[1+pl], uvdstoff, f.stride[1], tmp[0][:],
 						tmp[1][:], bw4*4>>ssHor, bh4*4>>ssVer, f.bitdepthMax)
 				case compInterWeightedAvg:
 					mcWAvg(f.cur[1+pl], uvdstoff, f.stride[1], tmp[0][:],
