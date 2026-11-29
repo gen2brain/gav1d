@@ -12,10 +12,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/iotest"
+	"time"
 	"unsafe"
 )
 
@@ -166,6 +169,200 @@ func TestDecodeStreams(t *testing.T) {
 
 	if n == 0 {
 		t.Fatal("no streams listed")
+	}
+}
+
+func annexB(units [][]byte) []byte {
+	var out []byte
+	for _, u := range units {
+		var fu []byte
+		for p := 0; p < len(u); {
+			h := u[p]
+			hl := 1 + int(h>>2&1)
+			size, n := uleb(u[p+hl:])
+			if n < 0 {
+				break
+			}
+			obu := append([]byte{h &^ 2}, u[p+1:p+hl]...)
+			obu = append(obu, u[p+hl+n:p+hl+n+int(size)]...)
+			fu = appendLeb(fu, uint64(len(obu)))
+			fu = append(fu, obu...)
+			p += hl + n + int(size)
+		}
+		tu := appendLeb(nil, uint64(len(fu)))
+		tu = append(tu, fu...)
+		out = appendLeb(out, uint64(len(tu)))
+		out = append(out, tu...)
+	}
+
+	return out
+}
+
+func ivfTimes(data []byte) []time.Duration {
+	if len(data) < 32 || string(data[:4]) != "DKIF" {
+		return nil
+	}
+	rate, scale := int64(binary.LittleEndian.Uint32(data[16:])), int64(binary.LittleEndian.Uint32(data[20:]))
+	var pts []time.Duration
+	for p := 32; p+12 <= len(data); {
+		n := int(binary.LittleEndian.Uint32(data[p:]))
+		pts = append(pts, time.Duration(int64(binary.LittleEndian.Uint64(data[p+4:]))*scale)*time.Second/time.Duration(rate))
+		p += 12 + n
+	}
+
+	return pts
+}
+
+func TestReader(t *testing.T) {
+	paths, _ := filepath.Glob("testdata/streams/*.ivf")
+	if testing.Short() {
+		paths = paths[:min(len(paths), 6)]
+	}
+	for _, path := range paths {
+		want := decodeIVF(t, path, 1)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		units := ivfChunks(data)
+		timebase := bytes.Clone(data)
+		binary.LittleEndian.PutUint32(timebase[16:], 1000)
+		binary.LittleEndian.PutUint32(timebase[20:], 7)
+		empty := append(bytes.Repeat([]byte{obuTd<<3 | 2, 0}, 12), bytes.Join(units, nil)...)
+		for _, f := range []struct {
+			name string
+			data []byte
+		}{{"ivf", data}, {"ivf-timebase", timebase}, {"section5", bytes.Join(units, nil)}, {"section5-empty", empty}, {"annexb", annexB(units)}} {
+			pts := ivfTimes(f.data)
+			for _, wrap := range []func(io.Reader) io.Reader{func(r io.Reader) io.Reader { return r }, iotest.OneByteReader, iotest.HalfReader} {
+				for _, frames := range []int{1, 3} {
+					r, err := NewReader(wrap(bytes.NewReader(f.data)))
+					if err != nil {
+						t.Fatalf("%s %s: %v", filepath.Base(path), f.name, err)
+					}
+					r.Decoder.FrameThreads = frames
+					var got bytes.Buffer
+					var prev *Picture
+					n := 0
+					for {
+						pic, at, err := r.Next()
+						if err == io.EOF {
+							break
+						}
+						if err != nil {
+							t.Fatalf("%s %s: %v", filepath.Base(path), f.name, err)
+						}
+						if prev != nil && prev.Data[0] != nil {
+							t.Fatalf("%s %s: the previous picture was not released", filepath.Base(path), f.name)
+						}
+						if n == 0 && frames > 1 && len(units) > 4 && r.Decoder.sent < 3 {
+							t.Fatalf("%s %s: %d units sent before the first picture with %d frame threads", filepath.Base(path), f.name, r.Decoder.sent, frames)
+						}
+						if pts != nil && pic.Seq < len(pts) && at != pts[pic.Seq] {
+							t.Fatalf("%s %s: picture %d at %v, want %v", filepath.Base(path), f.name, n, at, pts[pic.Seq])
+						}
+						planeRows(pic, &got)
+						prev = pic
+						n++
+					}
+					if !bytes.Equal(got.Bytes(), want) {
+						t.Fatalf("%s %s frames=%d: %d bytes of pictures, want %d", filepath.Base(path), f.name, frames, got.Len(), len(want))
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestReaderFraming(t *testing.T) {
+	td := []byte{obuTd<<3 | 2, 0}
+	ext := []byte{0x36, 0x08, 0x02, 0xab, 0xcd}
+	open := func(format int, data []byte) *Reader {
+		return &Reader{Decoder: &Decoder{}, br: bufio.NewReader(bytes.NewReader(data)), format: format, limit: maxUnit}
+	}
+
+	r := open(streamSection5, slices.Concat(td, ext, td))
+	for i, want := range [][]byte{slices.Concat(td, ext), td} {
+		u, err := r.section5Unit()
+		if err != nil || !bytes.Equal(u, want) {
+			t.Fatalf("section 5 unit %d: %x, %v, want %x", i, u, err, want)
+		}
+	}
+	if _, err := r.section5Unit(); err != io.EOF {
+		t.Fatalf("after the last section 5 unit: %v", err)
+	}
+	if _, err := open(streamSection5, slices.Concat(td, []byte{0x30, 0x01, 0xaa})).section5Unit(); err != errInvalid {
+		t.Fatalf("a section 5 OBU without a size: %v", err)
+	}
+
+	fu := []byte{0x01, obuTd << 3, 0x05}
+	fu = append(fu, ext...)
+	fu = append(fu, 0x04, 0x34, 0x08, 0xab, 0xcd)
+	tu := append([]byte{byte(len(fu))}, fu...)
+	r = open(streamAnnexB, append([]byte{byte(len(tu))}, tu...))
+	if u, err := r.annexBUnit(); err != nil || !bytes.Equal(u, slices.Concat(td, ext, ext)) {
+		t.Fatalf("Annex B unit: %x, %v, want %x", u, err, slices.Concat(td, ext, ext))
+	}
+}
+
+func TestReaderErrors(t *testing.T) {
+	data, err := os.ReadFile("testdata/streams/cdef-q60.ivf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vp8 := bytes.Clone(data)
+	copy(vp8[8:], "VP80")
+	for _, b := range [][]byte{nil, []byte("not a stream"), vp8, {0x12}, {0x12, 0x05, 0x00}, {0x03, 0x02, 0x01, 0x30}} {
+		if _, err := NewReader(bytes.NewReader(b)); err == nil {
+			t.Fatalf("%q opened", b[:min(len(b), 12)])
+		}
+	}
+	r, err := NewReader(bytes.NewReader(data[:len(data)-5]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last error
+	for range 1000 {
+		if _, _, last = r.Next(); last != nil {
+			break
+		}
+	}
+	if last == nil || last == io.EOF {
+		t.Fatalf("a truncated last frame gave %v", last)
+	}
+	tail := 32
+	for p := 32; p+12 <= len(data); p += 12 + int(binary.LittleEndian.Uint32(data[p:])) {
+		tail = p
+	}
+	r, err = NewReader(bytes.NewReader(data[:tail+6]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var end error
+	for range 1000 {
+		if _, _, end = r.Next(); end != nil {
+			break
+		}
+	}
+	if end != errInvalid {
+		t.Fatalf("a truncated frame header gave %v", end)
+	}
+	units := ivfChunks(data)
+	r, err = NewReader(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.limit = len(units[0]) / 2
+	if _, _, err := r.Next(); err != errInvalid {
+		t.Fatalf("an IVF unit past the limit gave %v", err)
+	}
+	r, err = NewReader(bytes.NewReader(bytes.Join(units, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.limit = len(units[0]) / 2
+	if _, _, err := r.Next(); err != errInvalid {
+		t.Fatalf("a unit past the limit gave %v", err)
 	}
 }
 
@@ -339,6 +536,40 @@ func FuzzDecodeOBUs(f *testing.F) {
 				if pic.Width < 0 || pic.Height < 0 {
 					t.Fatalf("negative dimensions %dx%d", pic.Width, pic.Height)
 				}
+			}
+		}
+	})
+}
+
+func FuzzReader(f *testing.F) {
+	streams, _ := filepath.Glob(filepath.Join("testdata", "streams", "*.ivf"))
+	sort.Slice(streams, func(i, j int) bool {
+		a, _ := os.Stat(streams[i])
+		b, _ := os.Stat(streams[j])
+
+		return a.Size() < b.Size()
+	})
+	for _, p := range streams[:min(4, len(streams))] {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		units := ivfChunks(b)
+		f.Add(b)
+		f.Add(bytes.Join(units, nil))
+		f.Add(annexB(units))
+	}
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		r, err := NewReader(bytes.NewReader(data))
+		if err != nil {
+			return
+		}
+		r.Decoder.FrameSizeLimit = 1 << 16
+		r.Decoder.FrameThreads = 1
+		for range 1000 {
+			if _, _, err := r.Next(); err == io.EOF {
+				return
 			}
 		}
 	})

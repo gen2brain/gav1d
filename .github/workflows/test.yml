@@ -47,6 +47,8 @@ jobs:
         include:
         - pkg: ./av1/
           target: FuzzDecodeOBUs
+        - pkg: ./av1/
+          target: FuzzReader
         - pkg: ./avif/
           target: FuzzDecode
     runs-on: ubuntu-latest
