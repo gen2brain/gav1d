@@ -27,6 +27,17 @@ for _, tu := range temporalUnits {
 }
 ```
 
+Or from an IVF, section 5 or Annex B stream:
+
+```go
+r, err := av1.NewReader(f)
+
+for {
+    pic, pts, err := r.Next()
+    ...
+}
+```
+
 ### Encoding
 
 ```go
