@@ -208,6 +208,9 @@ type Decoder struct {
 	// applied to output only, so later frames decode the same either way.
 	SkipFilmGrain bool
 
+	// Accel, when set, decodes the frames in its place; the pictures then carry a Surface and no Data.
+	Accel Accelerator
+
 	seqHdr   *sequenceHeader
 	frameHdr *frameHeader
 	refs     [numRefFrames]refState
@@ -220,11 +223,12 @@ type Decoder struct {
 	seqHdrHook   func(*sequenceHeader)
 	frameHdrHook func(*frameHeader)
 
-	tiles []tileGroup
-	cdf   [numRefFrames]*cdfPromise
-	queue []queuedFrame
-	sent  int
-	out   []*Picture
+	tiles     []tileGroup
+	accelData []byte
+	cdf       [numRefFrames]*cdfPromise
+	queue     []queuedFrame
+	sent      int
+	out       []*Picture
 
 	tc sync.Pool
 	fb sync.Pool
@@ -1055,40 +1059,49 @@ func (d *Decoder) parseSegmentation(gb *getBits) error {
 	}
 
 	s.segData.lastActiveSegid = -1
+	s.segData.featureMask = [maxSegments]uint8{}
 	for i := range maxSegments {
 		seg := &s.segData.d[i]
 		if gb.bit() != 0 {
 			seg.deltaQ = int16(gb.sbits(9))
+			s.segData.featureMask[i] |= 1 << 0
 			s.segData.lastActiveSegid = int8(i)
 		}
 		if gb.bit() != 0 {
 			seg.deltaLfYV = int8(gb.sbits(7))
+			s.segData.featureMask[i] |= 1 << 1
 			s.segData.lastActiveSegid = int8(i)
 		}
 		if gb.bit() != 0 {
 			seg.deltaLfYH = int8(gb.sbits(7))
+			s.segData.featureMask[i] |= 1 << 2
 			s.segData.lastActiveSegid = int8(i)
 		}
 		if gb.bit() != 0 {
 			seg.deltaLfU = int8(gb.sbits(7))
+			s.segData.featureMask[i] |= 1 << 3
 			s.segData.lastActiveSegid = int8(i)
 		}
 		if gb.bit() != 0 {
 			seg.deltaLfV = int8(gb.sbits(7))
+			s.segData.featureMask[i] |= 1 << 4
 			s.segData.lastActiveSegid = int8(i)
 		}
 		if gb.bit() != 0 {
 			seg.ref = int8(gb.bits(3))
+			s.segData.featureMask[i] |= 1 << 5
 			s.segData.lastActiveSegid = int8(i)
 			s.segData.preskip = 1
 		} else {
 			seg.ref = -1
 		}
 		if seg.skip = uint8(gb.bit()); seg.skip != 0 {
+			s.segData.featureMask[i] |= 1 << 6
 			s.segData.lastActiveSegid = int8(i)
 			s.segData.preskip = 1
 		}
 		if seg.globalmv = uint8(gb.bit()); seg.globalmv != 0 {
+			s.segData.featureMask[i] |= 1 << 7
 			s.segData.lastActiveSegid = int8(i)
 			s.segData.preskip = 1
 		}
@@ -1739,6 +1752,10 @@ func (d *Decoder) submitFrame() error {
 
 	if d.headersOnly {
 		return nil
+	}
+
+	if d.Accel != nil {
+		return d.accelSubmit()
 	}
 
 	var in *cdfPromise

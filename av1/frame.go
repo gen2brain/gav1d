@@ -27,6 +27,9 @@ type Picture struct {
 	// Seq numbers the Send call whose temporal unit showed the picture, from zero.
 	Seq int
 
+	// Surface is the accelerator's memory of the frame, nil without one.
+	Surface any
+
 	mem *picMem
 }
 
@@ -104,9 +107,12 @@ func (p *picPool) drop() {
 // handed to the caller each hold a count, and the memory goes back to the pool
 // only when the last of them lets go.
 type picMem struct {
-	pool *picPool
-	bufs [][]byte
-	refs atomic.Int32
+	pool    *picPool
+	bufs    [][]byte
+	refs    atomic.Int32
+	surface any
+	free    func(any)
+	base    *picMem
 }
 
 func (m *picMem) acquire() {
@@ -120,6 +126,9 @@ func (m *picMem) release() {
 		return
 	}
 	switch n := m.refs.Add(-1); {
+	case n == 0 && m.free != nil:
+		m.free(m.surface)
+		m.base.release()
 	case n == 0:
 		m.pool.put(m.bufs)
 	case n < 0:

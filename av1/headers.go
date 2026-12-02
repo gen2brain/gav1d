@@ -218,6 +218,7 @@ type segmentationData struct {
 
 type segmentationDataSet struct {
 	d               [maxSegments]segmentationData
+	featureMask     [maxSegments]uint8
 	preskip         uint8
 	lastActiveSegid int8
 }
