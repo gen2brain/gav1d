@@ -3,6 +3,9 @@ on:
     - cron: '17 3 * * *'
   workflow_dispatch:
 name: Fuzz
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   fuzz:
     strategy:
@@ -16,6 +19,7 @@ jobs:
         - pkg: ./avif/
           target: FuzzDecode
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
     - uses: actions/checkout@v7
     - uses: actions/setup-go@v7
