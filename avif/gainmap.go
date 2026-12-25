@@ -187,7 +187,7 @@ func (f *file) gainMap(o Options) (*GainMap, error) {
 	}
 	pic.Width, pic.Height = w, h
 
-	img, err := toImage(f, gain, pic, nil, o.ycbcrFor(f, gain))
+	img, err := toImage(f, gain, pic, nil, o.ycbcrFor(f, gain), o.NearestChroma)
 	if err != nil {
 		return nil, err
 	}

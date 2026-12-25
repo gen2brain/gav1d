@@ -54,6 +54,7 @@ type colorState struct {
 	outMax           float32
 	ssHor, ssVer     int
 	hasColor         bool
+	nearest          bool
 	unsupportedSpace bool
 
 	uvIdx, uvAdj []int32
@@ -90,11 +91,12 @@ func (f *file) colorInfo(it *item, pic *av1.Picture) ColorInfo {
 	return ci
 }
 
-func newColorState(pic *av1.Picture, ci ColorInfo, outDepth int) *colorState {
+func newColorState(pic *av1.Picture, ci ColorInfo, outDepth int, nearest bool) *colorState {
 	s := &colorState{
 		matrix:    int(ci.Matrix),
 		fullRange: ci.FullRange,
 		depth:     pic.BitDepth,
+		nearest:   nearest,
 	}
 	if s.matrix == mcUnspec {
 		s.matrix = mcBT601
@@ -153,8 +155,17 @@ func newColorState(pic *av1.Picture, ci ColorInfo, outDepth int) *colorState {
 	return s
 }
 
+// chromaWeights returns the weights of a subsampled chroma sample and its neighbors: bilinear, or the sample alone for nearest neighbor.
+func (s *colorState) chromaWeights() (w0, w1, w2 float32) {
+	if s.nearest {
+		return 1, 0, 0
+	}
+
+	return 9.0 / 16.0, 3.0 / 16.0, 1.0 / 16.0
+}
+
 func (s *colorState) derive() {
-	const w0, w1, w2 = 9.0 / 16.0, 3.0 / 16.0, 1.0 / 16.0
+	w0, w1, w2 := s.chromaWeights()
 
 	n := len(s.tableUV)
 	s.tw0 = make([]float32, n)

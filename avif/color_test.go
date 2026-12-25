@@ -1,9 +1,15 @@
 package avif
 
 import (
+	"bytes"
 	"crypto/md5"
 	"encoding/hex"
+	"image"
+	"os"
+	"path/filepath"
 	"testing"
+
+	"github.com/gen2brain/gav1d/av1"
 )
 
 func rowGen(iter, kind, i int) uint32 {
@@ -241,4 +247,90 @@ func TestConvertRowGoldens(t *testing.T) {
 	if got, want := hex.EncodeToString(h.Sum(nil)), "de3990442224fa55ac529ff36ba03dbd"; got != want {
 		t.Fatalf("Go row converters hash to %s, want %s", got, want)
 	}
+}
+
+// replicate444 returns pic with its chroma samples repeated over the pixels they cover, as a 4:4:4 picture.
+func replicate444(pic *av1.Picture) *av1.Picture {
+	ssHor, ssVer := subsampling(pic.Layout)
+	bps := 1
+	if pic.BitDepth > 8 {
+		bps = 2
+	}
+
+	out := *pic
+	out.Layout = av1.LayoutI444
+	for pl := 1; pl < 3; pl++ {
+		stride := pic.Width * bps
+		data := make([]byte, stride*pic.Height+128)
+		for y := range pic.Height {
+			for x := range pic.Width {
+				src := pic.Data[pl][(y>>ssVer)*pic.Stride[pl]+(x>>ssHor)*bps:]
+				copy(data[y*stride+x*bps:], src[:bps])
+			}
+		}
+		out.Data[pl], out.Stride[pl] = data, stride
+	}
+
+	return &out
+}
+
+// TestNearestChroma checks that nearest-neighbor upsampling gives the picture that the chroma repeated over 4:4:4 gives.
+func TestNearestChroma(t *testing.T) {
+	for _, name := range []string{"yuv420-8.avif", "yuv420-10.avif", "yuv420-odd.avif", "yuv422-8.avif", "yuv422-12.avif", "alpha-420.avif", "unspec-420.avif"} {
+		t.Run(name, func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join("testdata", name))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := Decode(bytes.NewReader(raw), Options{NearestChroma: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			src, err := srcFor(bytes.NewReader(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			f, err := parse(src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			it := f.primary()
+			pic, alpha, err := f.decodePictures(it)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := toImage(f, it, replicate444(pic), alpha, false, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			bilinear, err := Decode(bytes.NewReader(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if pixels(got) == nil || pixels(want) == nil {
+				t.Fatalf("got %T and %T", got, want)
+			}
+			if !bytes.Equal(pixels(got), pixels(want)) {
+				t.Error("nearest differs from the chroma repeated over 4:4:4")
+			}
+			if bytes.Equal(pixels(got), pixels(bilinear)) {
+				t.Error("nearest matches bilinear")
+			}
+		})
+	}
+}
+
+func pixels(img image.Image) []byte {
+	switch m := img.(type) {
+	case *image.NRGBA:
+		return m.Pix
+	case *image.NRGBA64:
+		return m.Pix
+	}
+
+	return nil
 }

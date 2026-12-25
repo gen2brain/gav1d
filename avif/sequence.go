@@ -453,7 +453,7 @@ func (f *file) decodeSequence(o Options) (*AVIF, error) {
 			out.Color = f.colorInfo(f.primary(), pic)
 		}
 
-		img, err := toImage(f, f.primary(), pic, alpha, ycbcr)
+		img, err := toImage(f, f.primary(), pic, alpha, ycbcr, o.NearestChroma)
 		if err != nil {
 			return nil, err
 		}

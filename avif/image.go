@@ -91,7 +91,7 @@ func planar(pic, alpha *av1.Picture) (image.Image, bool) {
 	return &image.NYCbCrA{YCbCr: y, A: alpha.Data[0], AStride: alpha.Stride[0]}, true
 }
 
-func toImage(f *file, it *item, pic, alpha *av1.Picture, ycbcr bool) (image.Image, error) {
+func toImage(f *file, it *item, pic, alpha *av1.Picture, ycbcr, nearest bool) (image.Image, error) {
 	if ycbcr {
 		if img, ok := planar(pic, alpha); ok {
 			return img, nil
@@ -103,7 +103,7 @@ func toImage(f *file, it *item, pic, alpha *av1.Picture, ycbcr bool) (image.Imag
 		outDepth = 16
 	}
 
-	cs := newColorState(pic, f.colorInfo(it, pic), outDepth)
+	cs := newColorState(pic, f.colorInfo(it, pic), outDepth, nearest)
 	if cs.unsupportedSpace {
 		return nil, ErrUnsupported
 	}

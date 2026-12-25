@@ -800,7 +800,7 @@ func TestSampleEndianness(t *testing.T) {
 	pic.Stride[0] = 2
 	binary.NativeEndian.PutUint16(pic.Data[0], 512)
 
-	cs := newColorState(pic, ColorInfo{Matrix: 1, FullRange: true}, 8)
+	cs := newColorState(pic, ColorInfo{Matrix: 1, FullRange: true}, 8, false)
 	cs.prepare(1)
 	rgb := make([]uint16, 3)
 	cs.rgbRow(pic, 0, rgb)

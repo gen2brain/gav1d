@@ -37,7 +37,7 @@ func (s *colorState) fastRow(outDepth int) bool {
 }
 
 func (s *colorState) rowConsts() rowConsts {
-	const w0, w1, w2 = 9.0 / 16.0, 3.0 / 16.0, 1.0 / 16.0
+	w0, w1, w2 := s.chromaWeights()
 
 	return rowConsts{
 		w0: w0, w1: w1, w2: w2,

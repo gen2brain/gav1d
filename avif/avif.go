@@ -598,6 +598,8 @@ type Options struct {
 	// signals, so this is for reaching the samples, not for display.
 	// DecodeColor reports what the samples actually are.
 	ToYCbCr bool
+	// NearestChroma upsamples 4:2:0 and 4:2:2 chroma by nearest neighbor instead of bilinear, as libavif's AVIF_CHROMA_UPSAMPLING_NEAREST does.
+	NearestChroma bool
 }
 
 // Decode reads an AVIF image as *image.NRGBA, or *image.NRGBA64 above 8 bits.
@@ -772,7 +774,7 @@ func (f *file) decodeImage(it *item, o Options) (image.Image, ColorInfo, error) 
 		return nil, ColorInfo{}, err
 	}
 	ci := f.colorInfo(it, pic)
-	img, err := toImage(f, it, pic, alpha, o.ycbcrFor(f, it))
+	img, err := toImage(f, it, pic, alpha, o.ycbcrFor(f, it), o.NearestChroma)
 	if err != nil {
 		return nil, ColorInfo{}, err
 	}
