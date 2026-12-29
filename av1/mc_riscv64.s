@@ -2,6 +2,9 @@
 
 #include "textflag.h"
 
+// Set vxrm=0 (rnu: round-to-nearest-up) for VSMULVX/VNCLIPWI fixed-point rounding.
+#define INIT_VXRM_RNU WORD $0x00a05073
+
 // LOADTAPS sign-extends the eight coefficients into scalar registers; the
 // vector multiplies take them from there.
 #define LOADTAPS(REG)     \
@@ -69,6 +72,7 @@
 
 // func put8tapHRVV(dst *uint8, dstStride int, src *uint8, srcStride int, f *[8]int8, w, h int)
 TEXT ·put8tapHRVV(SB), NOSPLIT, $0-56
+	INIT_VXRM_RNU
 	MOV dst+0(FP), X10
 	MOV dstStride+8(FP), X11
 	MOV src+16(FP), X12
@@ -110,6 +114,7 @@ hcol:
 
 // func put8tapVRVV(dst *uint8, dstStride int, src *uint8, srcStride int, f *[8]int8, w, h int)
 TEXT ·put8tapVRVV(SB), NOSPLIT, $0-56
+	INIT_VXRM_RNU
 	MOV dst+0(FP), X10
 	MOV dstStride+8(FP), X11
 	MOV src+16(FP), X12
@@ -149,6 +154,7 @@ vcol:
 
 // func put8tapHVRVV(dst *uint8, dstStride int, src *uint8, srcStride int, mid *int16, fh, fv *[8]int8, w, h int)
 TEXT ·put8tapHVRVV(SB), NOSPLIT, $0-72
+	INIT_VXRM_RNU
 	MOV dst+0(FP), X10
 	MOV dstStride+8(FP), X11
 	MOV src+16(FP), X12
@@ -237,6 +243,7 @@ hvv:
 
 // func prep8tapHRVV(tmp *int16, src *uint8, srcStride int, f *[8]int8, w, h int)
 TEXT ·prep8tapHRVV(SB), NOSPLIT, $0-48
+	INIT_VXRM_RNU
 	MOV dst+0(FP), X10
 	MOV src+8(FP), X12
 	MOV srcStride+16(FP), X13
@@ -277,6 +284,7 @@ prphcol:
 
 // func prep8tapVRVV(tmp *int16, src *uint8, srcStride int, f *[8]int8, w, h int)
 TEXT ·prep8tapVRVV(SB), NOSPLIT, $0-48
+	INIT_VXRM_RNU
 	MOV dst+0(FP), X10
 	MOV src+8(FP), X12
 	MOV srcStride+16(FP), X13
@@ -316,6 +324,7 @@ prpvcol:
 
 // func prep8tapHVRVV(tmp *int16, src *uint8, srcStride int, mid *int16, fh, fv *[8]int8, w, h int)
 TEXT ·prep8tapHVRVV(SB), NOSPLIT, $0-64
+	INIT_VXRM_RNU
 	MOV dst+0(FP), X10
 	MOV src+8(FP), X12
 	MOV srcStride+16(FP), X13
@@ -429,6 +438,7 @@ prphvv:
 
 // func putBilinHRVV(dst *uint8, dstStride int, src *uint8, srcStride int, mx int32, w, h int)
 TEXT ·putBilinHRVV(SB), NOSPLIT, $0-56
+	INIT_VXRM_RNU
 	MOV dst+0(FP), X10
 	MOV dstStride+8(FP), X11
 	MOV src+16(FP), X12
@@ -464,6 +474,7 @@ blhcol:
 
 // func putBilinVRVV(dst *uint8, dstStride int, src *uint8, srcStride int, my int32, w, h int)
 TEXT ·putBilinVRVV(SB), NOSPLIT, $0-56
+	INIT_VXRM_RNU
 	MOV dst+0(FP), X10
 	MOV dstStride+8(FP), X11
 	MOV src+16(FP), X12
@@ -574,6 +585,7 @@ prblvcol:
 
 // func putBilinHVRVV(dst *uint8, dstStride int, src *uint8, srcStride int, mid *int16, mx, my int32, w, h int)
 TEXT ·putBilinHVRVV(SB), NOSPLIT, $0-64
+	INIT_VXRM_RNU
 	MOV dst+0(FP), X10
 	MOV dstStride+8(FP), X11
 	MOV src+16(FP), X12
@@ -636,6 +648,7 @@ blhvvcol:
 
 // func prepBilinHVRVV(tmp *int16, src *uint8, srcStride int, mid *int16, mx, my int32, w, h int)
 TEXT ·prepBilinHVRVV(SB), NOSPLIT, $0-56
+	INIT_VXRM_RNU
 	MOV dst+0(FP), X10
 	MOV src+8(FP), X12
 	MOV srcStride+16(FP), X13
